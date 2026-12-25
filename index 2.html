@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="mr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Udhaar Khata</title>
+<meta name="claude:search" content="Udhaar Khata is a simple credit ledger for a village grocery shop. Add customers, record credit given and money received, see balances, send WhatsApp reminders and keep a backup.">
+<style>
+:root{color-scheme:light;--bg:#f3f6fb;--card:#fff;--ink:#14213d;--line:#c9d3e6;--red:#b3261e;--green:#17693a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#101725;--card:#1a2438;--ink:#e8eefb;--line:#33425f;--red:#ff8a80;--green:#6fd99a}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#101725;--card:#1a2438;--ink:#e8eefb;--line:#33425f;--red:#ff8a80;--green:#6fd99a}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,sans-serif}
+main{max-width:520px;margin:auto}
+h1{margin:0;border-bottom:4px double var(--red)}
+input,textarea,button{font:inherit;width:100%;padding:12px;margin:4px 0;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+button{font-weight:700;cursor:pointer}
+.row{display:flex;gap:8px}
+.c{background:var(--card);border-left:4px solid var(--red);padding:12px;margin:10px 0}
+.top{display:flex;justify-content:space-between;gap:8px;font-weight:700}
+.red{color:var(--red)}.green{color:var(--green)}
+a{color:inherit}
+small{display:block}
+</style>
+</head>
+<body>
+<main>
+<h1>📒 उधार खाते</h1>
+<p>एकूण बाकी उधारी: <b class="red" id="total"></b></p>
+<input id="name" placeholder="नवीन ग्राहक: नाव आणि ओळख">
+<input id="phone" inputmode="numeric" placeholder="मोबाईल नंबर (नसला तरी चालेल)">
+<button id="add">➕ ग्राहक जोडा</button>
+<p id="msg" role="status"></p>
+<input id="search" placeholder="🔍 नावाने शोधा">
+<div id="list"></div>
+<details>
+<summary>बॅकअप</summary>
+<button id="save">बॅकअप कॉपी करा</button>
+<textarea id="data" rows="4" placeholder="जुना बॅकअप इथे पेस्ट करा"></textarea>
+<button id="load">बॅकअप परत आणा</button>
+</details>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let list=[],confirmLoad=false;
+try{list=JSON.parse(localStorage.getItem("khata"))||[]}catch(e){}
+const store=()=>{try{localStorage.setItem("khata",JSON.stringify(list))}catch(e){$("msg").textContent="माहिती सेव्ह झाली नाही. बॅकअप कॉपी करून घ्या."}};
+const el=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=text||"";if(cls)e.className=cls;return e};
+const bal=c=>Math.round(c.h.reduce((s,x)=>s+x.a,0)*100)/100;
+
+function show(){
+  $("total").textContent="₹"+Math.round(list.reduce((s,c)=>s+Math.max(bal(c),0),0)*100)/100;
+  const q=$("search").value.toLowerCase();
+  const found=list.filter(c=>c.n.toLowerCase().includes(q));
+  $("list").replaceChildren(...found.map(card));
+  if(!found.length)$("list").append(el("p",list.length?"या नावाचा ग्राहक सापडला नाही.":"वर पहिला ग्राहक जोडा."));
+}
+function card(c){
+  const d=el("div","","c"),top=el("div","","top"),b=bal(c);
+  top.append(el("span",c.n),el("span",b<0?"जमा ₹"+-b:"बाकी ₹"+b,b>0?"red":"green"));
+  const amt=el("input");amt.type="number";amt.min="1";amt.placeholder="रक्कम ₹";
+  const row=el("div","","row");
+  [["उधार दिले",1,"red"],["पैसे मिळाले",-1,"green"]].forEach(([t,s,k])=>{
+    const btn=el("button",t,k);
+    btn.onclick=()=>{
+      const v=Number(amt.value);
+      if(!(v>0)){amt.focus();return}
+      c.h.push({a:s*v,d:new Date().toLocaleDateString("en-IN")});
+      store();show();
+    };
+    row.append(btn);
+  });
+  d.append(top,amt,row);
+  const hist=el("details");hist.append(el("summary","जुन्या नोंदी"));
+  c.h.slice().reverse().forEach(x=>hist.append(el("small",x.d+": "+(x.a>0?"उधार ₹"+x.a:"मिळाले ₹"+-x.a))));
+  if(c.h.length){
+    const u=el("button","शेवटची नोंद काढा");
+    u.onclick=()=>{c.h.pop();store();show()};
+    hist.append(u);
+  }
+  d.append(hist);
+  if(c.p&&b>0){
+    const a=el("a","WhatsApp वर आठवण पाठवा");
+    a.href="https://wa.me/91"+c.p+"?text="+encodeURIComponent("नमस्कार, तुमचे ₹"+b+" बाकी आहेत. धन्यवाद.");
+    a.target="_blank";a.rel="noopener";d.append(a);
+  }
+  return d;
+}
+$("add").onclick=()=>{
+  const n=$("name").value.trim(),p=$("phone").value.replace(/\D/g,"").slice(-10);
+  if(!n){$("msg").textContent="आधी नाव लिहा.";return}
+  if(list.some(c=>c.n.toLowerCase()===n.toLowerCase())){$("msg").textContent="हा ग्राहक आधीच आहे. खाली नाव शोधा.";return}
+  if(p&&p.length!==10){$("msg").textContent="मोबाईल नंबर १० अंकी लिहा.";return}
+  list.push({n,p,h:[]});
+  $("name").value=$("phone").value=$("msg").textContent="";
+  store();show();
+};
+$("search").oninput=show;
+$("save").onclick=()=>{
+  const t=$("data");t.value=list.map(c=>{const b=bal(c);return c.n+(b<0?" - जमा ₹"+-b:" - बाकी ₹"+b)+(c.p?" - "+c.p:"")}).join("\n");t.select();
+  const fail=()=>$("msg").textContent="खालचा मजकूर स्वतः कॉपी करा.";
+  try{navigator.clipboard.writeText(t.value).then(()=>$("msg").textContent="बॅकअप कॉपी झाला. तो WhatsApp वर स्वतःला पाठवा.",fail)}catch(e){fail()}
+};
+const parse=s=>s.trim().startsWith("[")?JSON.parse(s):s.trim().split("\n").map(l=>{
+  const m=l.trim().match(/^(.+?) - (बाकी|जमा) ₹([\d.]+)(?: - (\d{10}))?$/);
+  if(!m||isNaN(+m[3]))throw 0;
+  const a=(m[2]==="जमा"?-1:1)*Number(m[3]);
+  return {n:m[1],p:m[4]||"",h:a?[{a,d:new Date().toLocaleDateString("en-IN")}]:[]};
+});
+$("load").onclick=()=>{
+  try{
+    const x=parse($("data").value);
+    if(!Array.isArray(x)||!x.every(c=>typeof c.n==="string"&&Array.isArray(c.h)))throw 0;
+    if(list.length&&!confirmLoad){confirmLoad=true;$("msg").textContent="आत्ताची माहिती बदलेल. नक्की असेल तर पुन्हा दाबा.";return}
+    list=x;confirmLoad=false;store();show();$("msg").textContent="बॅकअप परत आला.";
+  }catch(e){$("msg").textContent="हा बॅकअप बरोबर नाही. पूर्ण मजकूर पेस्ट करा."}
+};
+show();
+</script>
+</body>
+</html>
