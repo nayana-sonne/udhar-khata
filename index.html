@@ -97,13 +97,19 @@ $("add").onclick=()=>{
 };
 $("search").oninput=show;
 $("save").onclick=()=>{
-  const t=$("data");t.value=JSON.stringify(list);t.select();
+  const t=$("data");t.value=list.map(c=>{const b=bal(c);return c.n+(b<0?" - जमा ₹"+-b:" - बाकी ₹"+b)+(c.p?" - "+c.p:"")}).join("\n");t.select();
   const fail=()=>$("msg").textContent="खालचा मजकूर स्वतः कॉपी करा.";
   try{navigator.clipboard.writeText(t.value).then(()=>$("msg").textContent="बॅकअप कॉपी झाला. तो WhatsApp वर स्वतःला पाठवा.",fail)}catch(e){fail()}
 };
+const parse=s=>s.trim().startsWith("[")?JSON.parse(s):s.trim().split("\n").map(l=>{
+  const m=l.trim().match(/^(.+?) - (बाकी|जमा) ₹([\d.]+)(?: - (\d{10}))?$/);
+  if(!m||isNaN(+m[3]))throw 0;
+  const a=(m[2]==="जमा"?-1:1)*Number(m[3]);
+  return {n:m[1],p:m[4]||"",h:a?[{a,d:new Date().toLocaleDateString("en-IN")}]:[]};
+});
 $("load").onclick=()=>{
   try{
-    const x=JSON.parse($("data").value);
+    const x=parse($("data").value);
     if(!Array.isArray(x)||!x.every(c=>typeof c.n==="string"&&Array.isArray(c.h)))throw 0;
     if(list.length&&!confirmLoad){confirmLoad=true;$("msg").textContent="आत्ताची माहिती बदलेल. नक्की असेल तर पुन्हा दाबा.";return}
     list=x;confirmLoad=false;store();show();$("msg").textContent="बॅकअप परत आला.";
